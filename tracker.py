@@ -12,7 +12,7 @@ CSV = OUT / f"playo_{DATE}.csv"
 
 def visible_text(locator):
     try:
-        return [re.sub(r"\\s+", " ", x).strip() for x in locator.all_text_contents()]
+        return [re.sub(r"\s+, " ", x).strip() for x in locator.all_text_contents()]
     except Exception:
         return []
 
@@ -45,8 +45,31 @@ def select_date(page):
         loc = page.locator(selector)
         if loc.count():
             loc.first.fill(DATE); loc.first.press("Tab"); return
-    # Screenshot UI uses a date selector; text click may open calendar.
-    raise RuntimeError("Date field selector needs adjustment for current Playo UI")
+    # Capture the live Playo controls so selectors can be adapted from evidence.
+    OUT.mkdir(exist_ok=True)
+    page.screenshot(path=str(OUT / "playo-diagnostic.png"), full_page=True)
+    (OUT / "playo-diagnostic.html").write_text(page.content(), encoding="utf-8")
+    details = []
+    for el in page.locator("input, button, [role=button], [role=combobox], select").all():
+        try:
+            if el.is_visible():
+                details.append({
+                    "tag": el.evaluate("(e) => e.tagName"),
+                    "text": el.inner_text()[:160],
+                    "placeholder": el.get_attribute("placeholder"),
+                    "aria_label": el.get_attribute("aria-label"),
+                    "type": el.get_attribute("type"),
+                    "value": el.input_value() if el.evaluate("(e) => e.tagName === 'INPUT'") else None
+                })
+        except Exception:
+            pass
+    import json
+    (OUT / "playo-controls.json").write_text(json.dumps(details, indent=2), encoding="utf-8")
+    print("DATE PICKER DIAGNOSTICS:")
+    print(json.dumps(details, indent=2))
+    print("VISIBLE PAGE TEXT:")
+    print(page.locator("body").inner_text()[:5000])
+    raise RuntimeError("Date picker not recognized; diagnostic screenshot, HTML and controls saved under data/")
 
 def read_court_options(page):
     # Open Court dropdown, then inspect actual option/listbox nodes.
@@ -62,7 +85,7 @@ def read_court_options(page):
     for item in options.all():
         try:
             if item.is_visible():
-                text = re.sub(r"\\s+", " ", item.inner_text()).strip()
+                text = re.sub(r"\s+, " ", item.inner_text()).strip()
                 if text and re.search(r"court", text, re.I):
                     names.add(text)
         except Exception:
@@ -76,7 +99,7 @@ def read_court_options(page):
                 try:
                     if menu.is_visible():
                         for line in menu.inner_text().splitlines():
-                            line = re.sub(r"\\s+", " ", line).strip()
+                            line = re.sub(r"\s+, " ", line).strip()
                             if re.search(r"court", line, re.I):
                                 names.add(line)
                 except Exception:
