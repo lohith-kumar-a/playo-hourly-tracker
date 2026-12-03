@@ -132,13 +132,13 @@ def field_button(page: Page, heading: str) -> Locator:
     return button.first
 
 
-def open_control_listbox(trigger: Locator, label: str) -> Locator:
+def open_control_listbox(page: Page, trigger: Locator, label: str) -> Locator:
     trigger.click()
-    trigger.page.wait_for_timeout(150)
+    page.wait_for_timeout(150)
     controls = trigger.get_attribute("aria-controls")
     if not controls:
         raise RuntimeError(f"{label}: opened dropdown did not expose aria-controls")
-    listbox = trigger.page.locator(f'[id="{controls}"]')
+    listbox = page.locator(f'[id="{controls}"]')
     listbox.wait_for(state="visible", timeout=3000)
     return listbox
 
@@ -146,7 +146,7 @@ def open_control_listbox(trigger: Locator, label: str) -> Locator:
 def choose_time(page: Page, hour: int) -> str:
     label = f"{hour % 12 or 12:02d}:00 {'AM' if hour < 12 else 'PM'}"
     trigger = field_button(page, "Start Time")
-    listbox = open_control_listbox(trigger, "Start Time")
+    listbox = open_control_listbox(page, trigger, "Start Time")
     try:
         option = listbox.get_by_role("option", name=label, exact=True)
         if not option.count():
@@ -165,7 +165,7 @@ def choose_time(page: Page, hour: int) -> str:
 
 def read_available_courts(page: Page) -> list[str]:
     trigger = field_button(page, "Court")
-    listbox = open_control_listbox(trigger, "Court")
+    listbox = open_control_listbox(page, trigger, "Court")
     names: set[str] = set()
     try:
         # Read every option, scrolling the actual listbox if it is clipped.
