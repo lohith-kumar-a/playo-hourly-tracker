@@ -12,7 +12,7 @@ CSV = OUT / f"playo_{DATE}.csv"
 
 def visible_text(locator):
     try:
-        return [re.sub(r"\\s+", " ", x).strip() for x in locator.all_text_contents()]
+        return [re.sub(r"\s+", " ", x).strip() for x in locator.all_text_contents()]
     except Exception:
         return []
 
@@ -85,7 +85,7 @@ def read_court_options(page):
     for item in options.all():
         try:
             if item.is_visible():
-                text = re.sub(r"\s+, " ", item.inner_text()).strip()
+                text = re.sub(r"\s+", " ", item.inner_text()).strip()
                 if text and re.search(r"court", text, re.I):
                     names.add(text)
         except Exception:
@@ -99,7 +99,7 @@ def read_court_options(page):
                 try:
                     if menu.is_visible():
                         for line in menu.inner_text().splitlines():
-                            line = re.sub(r"\s+, " ", line).strip()
+                            line = re.sub(r"\s+", " ", line).strip()
                             if re.search(r"court", line, re.I):
                                 names.add(line)
                 except Exception:
