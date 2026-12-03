@@ -1,0 +1,39 @@
+name: Playo hourly availability
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: playo-hourly
+  cancel-in-progress: false
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Run tracker
+        env:
+          TARGET_DATE: ${{ vars.TARGET_DATE || '2026-12-04' }}
+          VENUE_COURTS: "7"
+          START_HOUR: "6"
+          END_HOUR: "23"
+        run: python tracker.py
+      - name: Save CSV history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Playo availability history"
+            git push
+          fi
