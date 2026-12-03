@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install browser
@@ -28,6 +28,14 @@ jobs:
           START_HOUR: "6"
           END_HOUR: "23"
         run: python tracker.py
+      - name: Upload Playo diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playo-diagnostics
+          path: data/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save CSV history
         run: |
           git config user.name "github-actions[bot]"
