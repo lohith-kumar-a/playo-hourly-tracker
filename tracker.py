@@ -40,11 +40,33 @@ def select_date(page):
         date_inputs.first.fill(DATE)
         date_inputs.first.dispatch_event("change")
         return
-    # Try date picker control by accessible label / placeholder.
-    for selector in ['input[placeholder*="date" i]', 'input[aria-label*="date" i]']:
-        loc = page.locator(selector)
-        if loc.count():
-            loc.first.fill(DATE); loc.first.press("Tab"); return
+    # Playo renders the date as a Headless UI popover button, not an input.
+    date_button = page.locator("button").filter(has_text=re.compile(r"^\\s*\\d{4}-\\d{2}-\\d{2}\\s*$"))
+    if date_button.count():
+        date_button.first.click()
+        page.wait_for_timeout(500)
+        OUT.mkdir(exist_ok=True)
+        page.screenshot(path=str(OUT / "playo-calendar-open.png"), full_page=True)
+        (OUT / "playo-calendar-open.html").write_text(page.content(), encoding="utf-8")
+        visible_buttons = []
+        for btn in page.locator("button").all():
+            try:
+                if btn.is_visible():
+                    visible_buttons.append({
+                        "text": btn.inner_text().strip(),
+                        "aria": btn.get_attribute("aria-label"),
+                        "title": btn.get_attribute("title"),
+                        "disabled": btn.is_disabled()
+                    })
+            except Exception:
+                pass
+        import json
+        (OUT / "playo-calendar-buttons.json").write_text(json.dumps(visible_buttons, indent=2), encoding="utf-8")
+        print("CALENDAR BUTTONS:")
+        print(json.dumps(visible_buttons, indent=2))
+        print("CALENDAR TEXT:")
+        print(page.locator("body").inner_text()[:6000])
+        raise RuntimeError("Calendar opened; inspect calendar diagnostics to select the target date safely")
     # Capture the live Playo controls so selectors can be adapted from evidence.
     OUT.mkdir(exist_ok=True)
     page.screenshot(path=str(OUT / "playo-diagnostic.png"), full_page=True)
