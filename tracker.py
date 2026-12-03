@@ -1,0 +1,119 @@
+import csv, os, re, sys
+from pathlib import Path
+from datetime import datetime
+from playwright.sync_api import sync_playwright
+
+URL = "https://playo.co/booking?venueId=6872c128-cf58-4acf-bd9f-b29cc13232da"
+DATE = os.getenv("TARGET_DATE", "2026-12-04")
+TOTAL = int(os.getenv("VENUE_COURTS", "7"))
+START, END = int(os.getenv("START_HOUR", "6")), int(os.getenv("END_HOUR", "23"))
+OUT = Path("data"); OUT.mkdir(exist_ok=True)
+CSV = OUT / f"playo_{DATE}.csv"
+
+def visible_text(locator):
+    try:
+        return [re.sub(r"\\s+", " ", x).strip() for x in locator.all_text_contents()]
+    except Exception:
+        return []
+
+def choose_time(page, hour):
+    label = f"{hour % 12 or 12}:00 {'AM' if hour < 12 else 'PM'}"
+    # Inspect common custom-select patterns; choose exact visible option.
+    candidates = page.get_by_text(re.compile(r"^Start Time$", re.I))
+    if candidates.count():
+        candidates.first.click()
+    option = page.get_by_text(label, exact=True)
+    if option.count():
+        option.first.click()
+    else:
+        fields = page.locator('input[type="time"]')
+        if fields.count():
+            fields.first.fill(f"{hour:02d}:00")
+            fields.first.dispatch_event("change")
+        else:
+            raise RuntimeError(f"Start-time option not found: {label}")
+    return label
+
+def select_date(page):
+    date_inputs = page.locator('input[type="date"]')
+    if date_inputs.count():
+        date_inputs.first.fill(DATE)
+        date_inputs.first.dispatch_event("change")
+        return
+    # Try date picker control by accessible label / placeholder.
+    for selector in ['input[placeholder*="date" i]', 'input[aria-label*="date" i]']:
+        loc = page.locator(selector)
+        if loc.count():
+            loc.first.fill(DATE); loc.first.press("Tab"); return
+    # Screenshot UI uses a date selector; text click may open calendar.
+    raise RuntimeError("Date field selector needs adjustment for current Playo UI")
+
+def read_court_options(page):
+    # Open Court dropdown, then inspect actual option/listbox nodes.
+    court_label = page.get_by_text("Court", exact=True)
+    if court_label.count():
+        court_label.first.click()
+    placeholder = page.get_by_text(re.compile("Select Court", re.I))
+    if placeholder.count():
+        placeholder.first.click()
+    page.wait_for_timeout(400)
+    options = page.locator('[role="option"], [role="listbox"] [role="option"]')
+    names = set()
+    for item in options.all():
+        try:
+            if item.is_visible():
+                text = re.sub(r"\\s+", " ", item.inner_text()).strip()
+                if text and re.search(r"court", text, re.I):
+                    names.add(text)
+        except Exception:
+            pass
+    # For a non-ARIA custom dropdown, capture court-named elements inside
+    # the visible dropdown/menu. Do not count page headings or stale text.
+    if not names:
+        for selector in ['[role="listbox"]', '[role="menu"]', '[class*="menu"]', '[class*="dropdown"]']:
+            menus = page.locator(selector)
+            for menu in menus.all():
+                try:
+                    if menu.is_visible():
+                        for line in menu.inner_text().splitlines():
+                            line = re.sub(r"\\s+", " ", line).strip()
+                            if re.search(r"court", line, re.I):
+                                names.add(line)
+                except Exception:
+                    pass
+    if not names:
+        raise RuntimeError("No court options detected; inspect screenshot/DOM before trusting counts")
+    return sorted(names)
+
+def main():
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    rows = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1440, "height": 1100})
+        page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(5000)
+        select_date(page)
+        page.wait_for_timeout(1200)
+        for hour in range(START, END):
+            label = f"{hour:02d}:00"
+            try:
+                label = choose_time(page, hour)
+                page.wait_for_timeout(900)
+                names = read_court_options(page)
+                available = len(names)
+                if available > TOTAL:
+                    raise RuntimeError(f"Detected {available} options, more than venue total {TOTAL}; count needs review")
+                rows.append([stamp, DATE, label, available, TOTAL-available, "; ".join(names), "ok"])
+                print(f"{label}: {available} available, {TOTAL-available} estimated booked")
+            except Exception as e:
+                rows.append([stamp, DATE, label, "", "", "", f"ERROR: {type(e).__name__}: {e}"])
+                print(f"{label}: {e}", file=sys.stderr)
+        browser.close()
+    new = not CSV.exists()
+    with CSV.open("a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if new: w.writerow(["checked_at","date","slot","available","booked_estimate","court_names","status"])
+        w.writerows(rows)
+
+if __name__ == "__main__": main()
