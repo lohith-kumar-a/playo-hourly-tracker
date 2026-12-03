@@ -12,7 +12,7 @@ CSV = OUT / f"playo_{DATE}.csv"
 
 def visible_text(locator):
     try:
-        return [re.sub(r"\s+, " ", x).strip() for x in locator.all_text_contents()]
+        return [re.sub(r"\\s+", " ", x).strip() for x in locator.all_text_contents()]
     except Exception:
         return []
 
