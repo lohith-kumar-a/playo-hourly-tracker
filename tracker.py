@@ -41,7 +41,7 @@ def select_date(page):
         date_inputs.first.dispatch_event("change")
         return
     # Playo renders the date as a Headless UI popover button, not an input.
-    date_button = page.locator("button").filter(has_text=re.compile(r"^\\s*\\d{4}-\\d{2}-\\d{2}\\s*$"))
+    date_button = page.locator("button").filter(has_text=re.compile(r"^\s*\d{4}-\d{2}-\d{2}\s*$"))
     if date_button.count():
         date_button.first.click()
         page.wait_for_timeout(500)
