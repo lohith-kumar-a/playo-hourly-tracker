@@ -134,20 +134,29 @@ def open_listbox(page, button, field):
 
 
 def choose_time(page, hour):
-    label = f"{hour % 12 or 12:02d}:00 {'AM' if hour < 12 else 'PM'}"
+    expected_hour = hour % 12 or 12
+    expected_period = "AM" if hour < 12 else "PM"
     trigger = field_button(page, "Start Time")
     box = open_listbox(page, trigger, "Start Time")
-    option = box.get_by_role("option", name=label, exact=True)
-    if not option.count():
+
+    # Playo may render times with or without a leading zero.
+    selected = None
+    for option in box.get_by_role("option").all():
+        text = re.sub(r"\s+", " ", option.inner_text()).strip()
+        match = re.fullmatch(r"(\d{1,2}):00\s*(AM|PM)", text, re.I)
+        if match and int(match.group(1)) == expected_hour and match.group(2).upper() == expected_period:
+            selected = option
+            break
+    if selected is None:
         page.keyboard.press("Escape")
-        raise RuntimeError(f"Time option unavailable: {label}")
-    option.first.click()
+        raise RuntimeError(f"Time option unavailable for {hour:02d}:00")
+    selected.click()
     page.wait_for_timeout(250)
     shown = re.sub(r"\s+", " ", trigger.inner_text()).strip()
-    if shown != label:
-        raise RuntimeError(f"Time selection mismatch: expected {label}, got {shown}")
-    return label
-
+    match = re.fullmatch(r"(\d{1,2}):00\s*(AM|PM)", shown, re.I)
+    if not match or int(match.group(1)) != expected_hour or match.group(2).upper() != expected_period:
+        raise RuntimeError(f"Time selection mismatch for {hour:02d}:00; UI shows {shown}")
+    return shown
 
 def available_courts(page):
     trigger = field_button(page, "Court")
